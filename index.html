@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Seguro Local | Generador Privado de Códigos QR</title>
+
+  <!-- Google Fonts: Poppins e Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- QRCode Styling Library (100% Client-Side, soporta PNG, SVG y Logos centrales) -->
+  <script src="https://unpkg.com/qr-code-styling@1.6.0-rc.1/lib/qr-code-styling.js"></script>
+
+  <!-- Dexie.js para almacenamiento persistente en IndexedDB -->
+  <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.min.js"></script>
+
+  <style>
+    :root {
+      --font-heading: 'Poppins', sans-serif;
+      --font-body: 'Inter', sans-serif;
+      --bg-app: #f8fafc;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+      --accent-primary: #0f172a;
+      --accent-hover: #1e293b;
+      --badge-secure-bg: #ecfdf5;
+      --badge-secure-text: #065f46;
+      --badge-secure-border: #a7f3d0;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      margin: 0;
+      padding: 0;
+    }
+
+    h1, h2, h3, .font-heading {
+      font-family: var(--font-heading);
+    }
+
+    .app-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 1rem;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+    }
+
+    #qr-preview-container svg,
+    #qr-preview-container canvas {
+      max-width: 100%;
+      height: auto !important;
+      border-radius: 0.5rem;
+    }
+
+    @keyframes slideUpFade {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .toast-enter {
+      animation: slideUpFade 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-slate-800 selection:text-white">
+
+  <!-- Barra Superior / Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="qr-code" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">QR Seguro Local</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">Intercambio de información sin USB y con privacidad total</p>
+        </div>
+      </div>
+
+      <!-- Insignia de Seguridad Local -->
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border"
+           style="background-color: var(--badge-secure-bg); color: var(--badge-secure-text); border-color: var(--badge-secure-border);">
+        <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
+        <span>Procesamiento 100% Local · Sin servidores externos</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- Sección 1: Generador y Vista Previa -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Columna Izquierda: Controles de Configuración -->
+      <section class="lg:col-span-7 app-card p-6 space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4 text-slate-600"></i>
+              Configuración del Código QR
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Pega el enlace de tu carpeta o documento en la nube</p>
+          </div>
+          <button type="button" id="btn-reset-form"
+                  class="text-xs font-medium text-slate-500 hover:text-slate-900 flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            Limpiar
+          </button>
+        </div>
+
+        <!-- Campo 1: URL de Destino -->
+        <div class="space-y-1.5">
+          <label for="input-url" class="block text-sm font-medium text-slate-700">
+            Enlace de destino (URL) <span class="text-rose-500">*</span>
+          </label>
+          <div class="relative">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <i data-lucide="link" class="w-4 h-4"></i>
+            </div>
+            <input type="url" id="input-url"
+                   placeholder="https://drive.google.com/drive/folders/..."
+                   class="w-full pl-10 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition" />
+            <button type="button" id="btn-paste-url" title="Pegar desde el portapapeles"
+                    class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer">
+              <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <p id="url-error-msg" class="hidden text-xs text-rose-600 font-medium flex items-center gap-1 mt-1">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+            <span>Por favor ingresa una URL válida que comience con http:// o https://</span>
+          </p>
+        </div>
+
+        <!-- Asistente Inteligente de Seguridad para la Nube -->
+        <div id="cloud-security-advisor" class="hidden rounded-xl bg-amber-50/80 border border-amber-200 p-4 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 text-amber-900 font-semibold text-xs">
+              <i data-lucide="lock" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span id="cloud-provider-title">Enlace en la nube detectado: Lista de verificación de seguridad</span>
+            </div>
+            <button type="button" id="btn-toggle-advisor" class="text-xs text-amber-700 hover:text-amber-900 underline cursor-pointer">
+              Ocultar
+            </button>
+          </div>
+          <ul id="cloud-advisor-list" class="text-xs text-amber-800 space-y-1.5 pl-6 list-disc">
+            <li><strong>Permisos de Solo Lectura:</strong> Asegúrate de configurar el enlace como <em>"Lector"</em> (nunca Editor) para evitar alteraciones.</li>
+            <li><strong>Carpeta vs. Archivo:</strong> Si enlazas una carpeta, podrás actualizar los documentos en el futuro sin tener que cambiar este código QR.</li>
+            <li><strong>Protección de descarga:</strong> En ajustes avanzados de Drive/OneDrive puedes deshabilitar la descarga e impresión si el material es sensible.</li>
+          </ul>
+        </div>
+
+        <!-- Campo 2: Etiqueta Visible / Título -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label for="input-title" class="block text-sm font-medium text-slate-700">
+              Título / Etiqueta del QR
+            </label>
+            <input type="text" id="input-title" maxlength="48"
+                   placeholder="Ej. Manual de Procedimientos 2026"
+                   class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition" />
+            <p class="text-[11px] text-slate-500">Se imprimirá debajo del QR al exportar la imagen.</p>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="input-notes" class="block text-sm font-medium text-slate-700">
+              Notas internas (Opcional)
+            </label>
+            <input type="text" id="input-notes"
+                   placeholder="Ej. Entregado a Depto. Administrativo"
+                   class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition" />
+            <p class="text-[11px] text-slate-500">Solo visible en tu historial local.</p>
+          </div>
+        </div>
+
+        <!-- Personalización Visual: Color, Corrección de Errores y Logo -->
+        <div class="pt-2 border-t border-slate-100 space-y-4">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Personalización y Legibilidad</h3>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Selector de Color con Presets de Alto Contraste -->
+            <div class="space-y-2">
+              <label class="block text-sm font-medium text-slate-700">Color del Código QR</label>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" data-color="#0f172a" title="Negro Puro"
+                        class="color-preset w-8 h-8 rounded-lg bg-[#0f172a] ring-2 ring-offset-2 ring-slate-900 transition cursor-pointer"></button>
+                <button type="button" data-color="#1e3a8a" title="Azul Marino Institucional"
+                        class="color-preset w-8 h-8 rounded-lg bg-[#1e3a8a] hover:scale-105 transition cursor-pointer"></button>
+                <button type="button" data-color="#064e3b" title="Verde Bosque"
+                        class="color-preset w-8 h-8 rounded-lg bg-[#064e3b] hover:scale-105 transition cursor-pointer"></button>
+                <button type="button" data-color="#334155" title="Gris Pizarra"
+                        class="color-preset w-8 h-8 rounded-lg bg-[#334155] hover:scale-105 transition cursor-pointer"></button>
+
+                <div class="relative flex items-center ml-1">
+                  <input type="color" id="input-color" value="#0f172a"
+                         class="w-8 h-8 p-0.5 rounded-lg border border-slate-300 cursor-pointer bg-white" />
+                </div>
+              </div>
+              <p id="contrast-warning" class="hidden text-xs text-amber-600 font-medium flex items-center gap-1">
+                <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>
+                <span>Color muy claro: podría dificultar la lectura con cámara.</span>
+              </p>
+            </div>
+
+            <!-- Nivel de Corrección de Errores -->
+            <div class="space-y-2">
+              <label for="select-ecc" class="block text-sm font-medium text-slate-700">
+                Nivel de corrección de errores
+              </label>
+              <select id="select-ecc"
+                      class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                <option value="L">Bajo (L - 7%) · QR más simple</option>
+                <option value="M" selected>Medio (M - 15%) · Recomendado</option>
+                <option value="Q">Cuartil (Q - 25%) · Alta resistencia</option>
+                <option value="H">Alto (H - 30%) · Ideal con logotipo</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Carga de Logotipo Central -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="input-logo" class="block text-sm font-medium text-slate-700 cursor-pointer">
+                Logotipo central (Opcional)
+              </label>
+              <span id="logo-active-badge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <i data-lucide="check-circle-2" class="w-3 h-3"></i>
+                <span>Logo activo • Corrección H (30%)</span>
+              </span>
+            </div>
+
+            <div id="logo-dropzone"
+                 class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-100/80 hover:border-slate-400 transition-colors">
+              <label for="input-logo" class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer select-none">
+                <!-- Miniatura de vista previa o ícono por defecto -->
+                <div id="logo-thumb-wrapper" class="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                  <i id="logo-placeholder-icon" data-lucide="image-plus" class="w-5 h-5 text-slate-500"></i>
+                  <img id="logo-preview-thumb" src="" alt="Vista previa del logotipo" class="hidden w-full h-full object-contain p-1" />
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <span class="block text-xs font-semibold text-slate-800 hover:text-slate-950">
+                    Seleccionar imagen o arrastrar aquí
+                  </span>
+                  <p id="logo-filename" class="text-[11px] text-slate-500 truncate">PNG, JPG, SVG o WEBP · Ningún archivo seleccionado</p>
+                </div>
+              </label>
+
+              <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <label for="input-logo"
+                       class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-300 shadow-2xs transition select-none">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  <span>Subir</span>
+                </label>
+                <button type="button" id="btn-remove-logo"
+                        class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition cursor-pointer">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  <span>Quitar logo</span>
+                </button>
+              </div>
+
+              <!-- Input oculto visualmente pero accesible mediante las etiquetas <label for="input-logo"> -->
+              <input type="file" id="input-logo" accept="image/*" class="sr-only" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Columna Derecha: Vista Previa y Exportación -->
+      <section class="lg:col-span-5 app-card p-6 flex flex-col items-center text-center space-y-5 lg:sticky lg:top-24">
+        <div class="w-full flex items-center justify-between border-b border-slate-100 pb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Vista Previa en Vivo</span>
+          <span id="qr-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Listo para escanear
+          </span>
+        </div>
+
+        <!-- Tarjeta Visual del QR con Etiqueta -->
+        <div id="qr-visual-card" class="bg-white border-2 border-slate-100 rounded-2xl p-6 shadow-sm flex flex-col items-center justify-center w-full max-w-[310px] transition-all">
+          <div id="qr-preview-container" class="w-[230px] h-[230px] flex items-center justify-center"></div>
+          <p id="preview-label-text" class="mt-3 text-sm font-bold text-slate-900 tracking-tight break-words max-w-full hidden"></p>
+        </div>
+
+        <!-- Botones Principales de Exportación -->
+        <div class="w-full space-y-2.5 pt-1">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="btn-download-png"
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition cursor-pointer">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Descargar PNG</span>
+            </button>
+
+            <button type="button" id="btn-download-svg"
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+              <i data-lucide="file-code-2" class="w-4 h-4"></i>
+              <span>Vector SVG</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="btn-copy-image"
+                    class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition cursor-pointer">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              <span>Copiar Imagen</span>
+            </button>
+
+            <button type="button" id="btn-save-history"
+                    class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-xl transition cursor-pointer">
+              <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+              <span>Guardar en Historial</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Este QR es estático y permanente: no caduca y funciona sin depender de servidores intermediarios.
+        </p>
+      </section>
+    </div>
+
+    <!-- Sección 2: Historial Local Persistente (IndexedDB) -->
+    <section class="app-card p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <i data-lucide="database" class="w-4 h-4 text-slate-600"></i>
+            Historial Local Guardado
+            <span id="history-count-badge" class="ml-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-700">0</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Almacenado únicamente en la base de datos interna de tu navegador (IndexedDB)</p>
+        </div>
+
+        <!-- Controles de Respaldo JSON -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="btn-export-json"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition cursor-pointer">
+            <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
+            <span>Exportar Respaldo JSON</span>
+          </button>
+
+          <label for="input-import-json"
+                 class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition">
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+            <span>Importar JSON</span>
+          </label>
+          <input type="file" id="input-import-json" accept="application/json" class="sr-only" />
+        </div>
+      </div>
+
+      <!-- Barra de Búsqueda -->
+      <div class="relative max-w-md">
+        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+          <i data-lucide="search" class="w-4 h-4"></i>
+        </div>
+        <input type="text" id="input-search-history"
+               placeholder="Buscar por título, enlace o notas..."
+               class="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 transition" />
+      </div>
+
+      <!-- Contenedor de Lista / Tarjetas del Historial -->
+      <div id="history-list-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Se llena dinámicamente desde IndexedDB -->
+      </div>
+
+      <!-- Estado Vacío -->
+      <div id="history-empty-state" class="py-10 text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+          <i data-lucide="folder-open" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-medium text-slate-700">Aún no tienes códigos QR guardados</p>
+        <p class="text-xs text-slate-500 max-w-sm mx-auto">
+          Genera un código QR arriba y presiona <strong>"Guardar en Historial"</strong> para mantener un registro ordenado de los enlaces que compartes.
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Pie de página -->
+  <footer class="border-t border-slate-200 bg-white py-5 mt-12">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>QR Seguro Local · Prototipo Funcional</span>
+      <span>Tus enlaces nunca abandonan este dispositivo</span>
+    </div>
+  </footer>
+
+  <!-- Contenedor de Notificaciones Toast -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Lógica Principal de la Aplicación -->
+  <script>
+    // Inicializar iconos de Lucide
+    lucide.createIcons();
+
+    // ==========================================
+    // 1. CONFIGURACIÓN DE BASE DE DATOS LOCAL (IndexedDB con Dexie)
+    // ==========================================
+    const db = new Dexie('QRSeguroLocalDB');
+    db.version(1).stores({
+      qrRecords: '++id, title, url, notes, color, ecc, createdAt'
+    });
+
+    // ==========================================
+    // 2. ESTADO DE LA APLICACIÓN Y ELEMENTOS DOM
+    // ==========================================
+    const DEFAULT_URL = 'https://drive.google.com/';
+
+    const state = {
+      url: '',
+      title: '',
+      notes: '',
+      color: '#0f172a',
+      ecc: 'M',
+      logoDataUrl: null,
+      advisorDismissed: false
+    };
+
+    const dom = {
+      inputUrl: document.getElementById('input-url'),
+      btnPasteUrl: document.getElementById('btn-paste-url'),
+      urlErrorMsg: document.getElementById('url-error-msg'),
+      cloudAdvisor: document.getElementById('cloud-security-advisor'),
+      cloudProviderTitle: document.getElementById('cloud-provider-title'),
+      btnToggleAdvisor: document.getElementById('btn-toggle-advisor'),
+      inputTitle: document.getElementById('input-title'),
+      inputNotes: document.getElementById('input-notes'),
+      inputColor: document.getElementById('input-color'),
+      colorPresets: document.querySelectorAll('.color-preset'),
+      contrastWarning: document.getElementById('contrast-warning'),
+      selectEcc: document.getElementById('select-ecc'),
+      logoDropzone: document.getElementById('logo-dropzone'),
+      logoActiveBadge: document.getElementById('logo-active-badge'),
+      logoThumbWrapper: document.getElementById('logo-thumb-wrapper'),
+      logoPlaceholderIcon: document.getElementById('logo-placeholder-icon'),
+      logoPreviewThumb: document.getElementById('logo-preview-thumb'),
+      inputLogo: document.getElementById('input-logo'),
+      logoFilename: document.getElementById('logo-filename'),
+      btnRemoveLogo: document.getElementById('btn-remove-logo'),
+      btnResetForm: document.getElementById('btn-reset-form'),
+      qrPreviewContainer: document.getElementById('qr-preview-container'),
+      previewLabelText: document.getElementById('preview-label-text'),
+      qrStatusPill: document.getElementById('qr-status-pill'),
+      btnDownloadPng: document.getElementById('btn-download-png'),
+      btnDownloadSvg: document.getElementById('btn-download-svg'),
+      btnCopyImage: document.getElementById('btn-copy-image'),
+      btnSaveHistory: document.getElementById('btn-save-history'),
+      inputSearchHistory: document.getElementById('input-search-history'),
+      historyListContainer: document.getElementById('history-list-container'),
+      historyEmptyState: document.getElementById('history-empty-state'),
+      historyCountBadge: document.getElementById('history-count-badge'),
+      btnExportJson: document.getElementById('btn-export-json'),
+      inputImportJson: document.getElementById('input-import-json'),
+      toastContainer: document.getElementById('toast-container')
+    };
+
+    // ==========================================
+    // 3. INSTANCIA INICIAL DEL CÓDIGO QR
+    // ==========================================
+    const qrCode = new QRCodeStyling({
+      width: 230,
+      height: 230,
+      type: 'canvas',
+      data: DEFAULT_URL,
+      image: '',
+      dotsOptions: {
+        color: state.color,
+        type: 'rounded'
+      },
+      cornersSquareOptions: {
+        color: state.color,
+        type: 'extra-rounded'
+      },
+      cornersDotOptions: {
+        color: state.color,
+        type: 'dot'
+      },
+      backgroundOptions: {
+        color: '#ffffff'
+      },
+      imageOptions: {
+        hideBackgroundDots: true,
+        margin: 6,
+        imageSize: 0.36
+      },
+      qrOptions: {
+        errorCorrectionLevel: state.ecc
+      }
+    });
+
+    qrCode.append(dom.qrPreviewContainer);
+
+    // ==========================================
+    // 4. FUNCIONES DE UTILIDAD Y VALIDACIÓN
+    // ==========================================
+
+    // Sistema de notificaciones Toast
+    function showToast(message, type = 'success') {
+      const toast = document.createElement('div');
+      const bgColors = {
+        success: 'bg-slate-900 text-white border-slate-800',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-white text-slate-900 border-slate-200 shadow-lg'
+      };
+      const iconName = type === 'error' ? 'alert-circle' : (type === 'info' ? 'info' : 'check-circle-2');
+
+      toast.className = `toast-enter pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border text-xs font-medium shadow-md ${bgColors[type] || bgColors.success}`;
+      toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+
+      dom.toastContainer.appendChild(toast);
+      lucide.createIcons({ root: toast });
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        toast.style.transition = 'all 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+      }, 3200);
+    }
+
+    // Validar formato URL
+    function isValidHttpUrl(str) {
+      if (!str || !str.trim()) return false;
+      try {
+        const url = new URL(str.trim());
+        return url.protocol === 'http:' || url.protocol === 'https:';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // Calcular luminancia para advertir si el color elegido es demasiado claro
+    function checkColorContrast(hexColor) {
+      const hex = hexColor.replace('#', '');
+      const r = parseInt(hex.substring(0, 2), 16) / 255;
+      const g = parseInt(hex.substring(2, 4), 16) / 255;
+      const b = parseInt(hex.substring(4, 6), 16) / 255;
+      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+      if (luminance > 0.55) {
+        dom.contrastWarning.classList.remove('hidden');
+      } else {
+        dom.contrastWarning.classList.add('hidden');
+      }
+    }
+
+    // Detectar servicios de nube y activar recomendaciones de seguridad
+    function evaluateCloudSecurity(urlStr) {
+      if (!isValidHttpUrl(urlStr)) {
+        dom.cloudAdvisor.classList.add('hidden');
+        return;
+      }
+      const lower = urlStr.toLowerCase();
+      let provider = null;
+      if (lower.includes('drive.google.com') || lower.includes('docs.google.com')) {
+        provider = 'Google Drive / Docs';
+      } else if (lower.includes('onedrive.live.com') || lower.includes('sharepoint.com') || lower.includes('1drv.ms')) {
+        provider = 'Microsoft OneDrive / SharePoint';
+      } else if (lower.includes('dropbox.com')) {
+        provider = 'Dropbox';
+      }
+
+      if (provider && !state.advisorDismissed) {
+        dom.cloudProviderTitle.textContent = `${provider} detectado: Lista de verificación de seguridad`;
+        dom.cloudAdvisor.classList.remove('hidden');
+      } else if (!provider) {
+        dom.cloudAdvisor.classList.add('hidden');
+      }
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function updatePresetRings(activeHex) {
+      dom.colorPresets.forEach(btn => {
+        if (btn.dataset.color.toLowerCase() === activeHex.toLowerCase()) {
+          btn.classList.add('ring-2', 'ring-offset-2', 'ring-slate-900');
+        } else {
+          btn.classList.remove('ring-2', 'ring-offset-2', 'ring-slate-900');
+        }
+      });
+    }
+
+    // ==========================================
+    // 5. ACTUALIZACIÓN EN VIVO DEL CÓDIGO QR
+    // ==========================================
+    function updateQR() {
+      const rawUrl = dom.inputUrl.value.trim();
+      state.url = rawUrl;
+      state.title = dom.inputTitle.value.trim();
+      state.notes = dom.inputNotes.value.trim();
+      state.color = dom.inputColor.value;
+
+      // Si hay un logotipo activo, forzar nivel de corrección H (30%) para garantizar legibilidad
+      if (state.logoDataUrl) {
+        state.ecc = 'H';
+        dom.selectEcc.value = 'H';
+      } else {
+        state.ecc = dom.selectEcc.value;
+      }
+
+      const valid = isValidHttpUrl(rawUrl);
+
+      if (rawUrl.length > 0 && !valid) {
+        dom.urlErrorMsg.classList.remove('hidden');
+        dom.qrStatusPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Esperando URL válida`;
+      } else {
+        dom.urlErrorMsg.classList.add('hidden');
+        dom.qrStatusPill.innerHTML = valid
+          ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Enlace válido · Listo`
+          : `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Vista previa de ejemplo`;
+      }
+
+      // Actualizar etiqueta visual debajo del QR
+      if (state.title) {
+        dom.previewLabelText.textContent = state.title;
+        dom.previewLabelText.classList.remove('hidden');
+      } else {
+        dom.previewLabelText.classList.add('hidden');
+      }
+
+      checkColorContrast(state.color);
+      evaluateCloudSecurity(rawUrl);
+
+      const dataToEncode = valid ? rawUrl : DEFAULT_URL;
+      const activeImage = state.logoDataUrl || '';
+
+      // Actualizar instancia de QRCodeStyling
+      qrCode.update({
+        data: dataToEncode,
+        image: activeImage,
+        dotsOptions: { color: state.color, type: 'rounded' },
+        cornersSquareOptions: { color: state.color, type: 'extra-rounded' },
+        cornersDotOptions: { color: state.color, type: 'dot' },
+        imageOptions: {
+          hideBackgroundDots: true,
+          margin: 6,
+          imageSize: 0.36
+        },
+        qrOptions: {
+          errorCorrectionLevel: activeImage ? 'H' : state.ecc
+        }
+      });
+    }
+
+    // ==========================================
+    // 6. PROCESAMIENTO Y CARGA DEL LOGOTIPO CENTRAL
+    // ==========================================
+
+    // Normaliza y redimensiona la imagen subida en un canvas limpio (240x240 PNG)
+    // Evita fallos con imágenes pesadas, formatos exóticos o SVG externos
+    function normalizeLogoImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const rawDataUrl = ev.target && ev.target.result;
+          if (!rawDataUrl || typeof rawDataUrl !== 'string') {
+            reject(new Error('No se pudo leer el archivo seleccionado.'));
+            return;
+          }
+
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const MAX_DIM = 240;
+              let targetW = img.naturalWidth || img.width || MAX_DIM;
+              let targetH = img.naturalHeight || img.height || MAX_DIM;
+
+              if (targetW > MAX_DIM || targetH > MAX_DIM) {
+                const ratio = Math.min(MAX_DIM / targetW, MAX_DIM / targetH);
+                targetW = Math.max(1, Math.round(targetW * ratio));
+                targetH = Math.max(1, Math.round(targetH * ratio));
+              }
+
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              ctx.clearRect(0, 0, targetW, targetH);
+              ctx.drawImage(img, 0, 0, targetW, targetH);
+
+              const cleanPngDataUrl = canvas.toDataURL('image/png');
+              resolve(cleanPngDataUrl);
+            } catch (err) {
+              // Respaldo con Data URL original si un SVG restringe dibujo en canvas
+              resolve(rawDataUrl);
+            }
+          };
+          img.onerror = () => {
+            reject(new Error('El archivo no es una imagen válida o está dañado.'));
+          };
+          img.src = rawDataUrl;
+        };
+        reader.onerror = () => {
+          reject(new Error('Error de lectura al cargar la imagen desde el dispositivo.'));
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setLogoPreviewState(dataUrl, filename) {
+      state.logoDataUrl = dataUrl;
+      state.ecc = 'H';
+      dom.selectEcc.value = 'H';
+      dom.logoPreviewThumb.src = dataUrl;
+      dom.logoPreviewThumb.classList.remove('hidden');
+      dom.logoPlaceholderIcon.classList.add('hidden');
+      dom.logoFilename.textContent = filename;
+      dom.btnRemoveLogo.classList.remove('hidden');
+      dom.logoActiveBadge.classList.remove('hidden');
+    }
+
+    function clearLogoPreviewState() {
+      state.logoDataUrl = null;
+      dom.inputLogo.value = '';
+      dom.logoPreviewThumb.src = '';
+      dom.logoPreviewThumb.classList.add('hidden');
+      dom.logoPlaceholderIcon.classList.remove('hidden');
+      dom.logoFilename.textContent = 'PNG, JPG, SVG o WEBP · Ningún archivo seleccionado';
+      dom.btnRemoveLogo.classList.add('hidden');
+      dom.logoActiveBadge.classList.add('hidden');
+    }
+
+    async function processLogoFile(file) {
+      if (!file) return;
+
+      // Verificar tipo MIME o extensión de imagen común
+      const isImageMime = file.type && file.type.startsWith('image/');
+      const isImageExt = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(file.name || '');
+
+      if (!isImageMime && !isImageExt) {
+        showToast('Archivo no válido. Selecciona una imagen (PNG, JPG, SVG o WEBP).', 'error');
+        dom.inputLogo.value = '';
+        return;
+      }
+
+      try {
+        const normalizedPngDataUrl = await normalizeLogoImage(file);
+        setLogoPreviewState(normalizedPngDataUrl, file.name);
+        updateQR();
+        showToast('Logotipo cargado • Corrección ajustada a H (30%)', 'success');
+      } catch (err) {
+        console.error('Error procesando logotipo:', err);
+        clearLogoPreviewState();
+        showToast(err.message || 'No se pudo cargar la imagen seleccionada.', 'error');
+      }
+    }
+
+    // ==========================================
+    // 7. EXPORTACIÓN DE ALTA RESOLUCIÓN (PNG CON ETIQUETA, SVG Y PORTAPAPELES)
+    // ==========================================
+    async function buildExportCanvas() {
+      const exportSize = 800;
+      const padding = 64;
+      const labelHeight = state.title ? 88 : 0;
+      const activeImage = state.logoDataUrl || '';
+
+      const tempQr = new QRCodeStyling({
+        width: exportSize,
+        height: exportSize,
+        type: 'canvas',
+        data: isValidHttpUrl(state.url) ? state.url : DEFAULT_URL,
+        image: activeImage,
+        dotsOptions: { color: state.color, type: 'rounded' },
+        cornersSquareOptions: { color: state.color, type: 'extra-rounded' },
+        cornersDotOptions: { color: state.color, type: 'dot' },
+        backgroundOptions: { color: '#ffffff' },
+        imageOptions: {
+          hideBackgroundDots: true,
+          margin: 14,
+          imageSize: 0.36
+        },
+        qrOptions: {
+          errorCorrectionLevel: activeImage ? 'H' : state.ecc
+        }
+      });
+
+      const rawBlob = await tempQr.getRawData('png');
+      const qrImg = await new Promise((resolve, reject) => {
+        const img = new Image();
+        const blobUrl = URL.createObjectURL(rawBlob);
+        img.onload = () => {
+          URL.revokeObjectURL(blobUrl);
+          resolve(img);
+        };
+        img.onerror = (err) => {
+          URL.revokeObjectURL(blobUrl);
+          reject(err);
+        };
+        img.src = blobUrl;
+      });
+
+      const finalCanvas = document.createElement('canvas');
+      finalCanvas.width = exportSize + padding * 2;
+      finalCanvas.height = exportSize + padding * 2 + labelHeight;
+
+      const ctx = finalCanvas.getContext('2d');
+
+      // Fondo blanco sólido
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+
+      // Dibujar el código QR
+      ctx.drawImage(qrImg, padding, padding, exportSize, exportSize);
+
+      // Dibujar etiqueta de título si existe
+      if (state.title) {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 34px Poppins, Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.title, finalCanvas.width / 2, exportSize + padding + labelHeight / 2 - 4, exportSize);
+      }
+
+      return finalCanvas;
+    }
+
+    function getSanitizedFilename(ext) {
+      const base = state.title
+        ? state.title.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, '-').replace(/^-|-$/g, '')
+        : 'qr-seguro-local';
+      return `${base}.${ext}`;
+    }
+
+    // ==========================================
+    // 8. GESTIÓN DE HISTORIAL EN INDEXEDDB (Dexie.js)
+    // ==========================================
+    async function renderHistoryList(searchQuery = '') {
+      const allRecords = await db.qrRecords.orderBy('id').reverse().toArray();
+      dom.historyCountBadge.textContent = allRecords.length;
+
+      const query = searchQuery.trim().toLowerCase();
+      const filtered = query
+        ? allRecords.filter(r =>
+            r.title.toLowerCase().includes(query) ||
+            r.url.toLowerCase().includes(query) ||
+            (r.notes && r.notes.toLowerCase().includes(query))
+          )
+        : allRecords;
+
+      dom.historyListContainer.innerHTML = '';
+
+      if (filtered.length === 0) {
+        dom.historyEmptyState.classList.remove('hidden');
+        return;
+      }
+
+      dom.historyEmptyState.classList.add('hidden');
+
+      filtered.forEach((item) => {
+        const dateFormatted = new Date(item.createdAt).toLocaleDateString('es-ES', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+
+        const card = document.createElement('div');
+        card.className = 'border border-slate-200 rounded-xl p-4 bg-slate-50/60 hover:bg-white hover:shadow-sm transition flex flex-col justify-between gap-3';
+
+        card.innerHTML = `
+          <div class="space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-3 h-3 rounded-full shrink-0 border border-black/10" style="background-color: ${item.color}"></span>
+                <h4 class="text-sm font-semibold text-slate-900 truncate" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</h4>
+              </div>
+              <button type="button" data-action="delete" data-id="${item.id}" title="Eliminar registro"
+                      class="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 transition shrink-0 cursor-pointer">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <p class="text-xs text-slate-600 truncate font-mono bg-white px-2 py-1 rounded border border-slate-200/80" title="${escapeHtml(item.url)}">
+              ${escapeHtml(item.url)}
+            </p>
+            ${item.notes ? `<p class="text-xs text-slate-500 italic line-clamp-2">"${escapeHtml(item.notes)}"</p>` : ''}
+          </div>
+
+          <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">${dateFormatted}</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-action="copy-url" data-url="${escapeHtml(item.url)}"
+                      class="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+                Copiar Link
+              </button>
+              <button type="button" data-action="load" data-id="${item.id}"
+                      class="px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition cursor-pointer">
+                Cargar QR
+              </button>
+            </div>
+          </div>
+        `;
+
+        dom.historyListContainer.appendChild(card);
+      });
+
+      lucide.createIcons({ root: dom.historyListContainer });
+    }
+
+    // ==========================================
+    // 9. EVENT LISTENERS DE INTERFAZ Y CONTROLES
+    // ==========================================
+    dom.inputUrl.addEventListener('input', () => {
+      state.advisorDismissed = false;
+      updateQR();
+    });
+
+    dom.inputTitle.addEventListener('input', updateQR);
+    dom.inputNotes.addEventListener('input', updateQR);
+
+    dom.inputColor.addEventListener('input', (e) => {
+      updatePresetRings(e.target.value);
+      updateQR();
+    });
+
+    dom.colorPresets.forEach(btn => {
+      btn.addEventListener('click', () => {
+        dom.inputColor.value = btn.dataset.color;
+        updatePresetRings(btn.dataset.color);
+        updateQR();
+      });
+    });
+
+    dom.selectEcc.addEventListener('change', updateQR);
+
+    // Pegar enlace desde el portapapeles
+    dom.btnPasteUrl.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          dom.inputUrl.value = text.trim();
+          state.advisorDismissed = false;
+          updateQR();
+          showToast('Enlace pegado desde el portapapeles');
+        }
+      } catch (_) {
+        showToast('Usa Ctrl+V / Cmd+V para pegar el enlace', 'info');
+      }
+    });
+
+    // Ocultar asistente de seguridad
+    dom.btnToggleAdvisor.addEventListener('click', () => {
+      state.advisorDismissed = true;
+      dom.cloudAdvisor.classList.add('hidden');
+    });
+
+    // Subir logotipo central mediante selector de archivos
+    dom.inputLogo.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        processLogoFile(file);
+      }
+    });
+
+    // Soporte Drag & Drop sobre la zona de carga de logotipo
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dom.logoDropzone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dom.logoDropzone.classList.add('border-slate-900', 'bg-slate-100');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dom.logoDropzone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dom.logoDropzone.classList.remove('border-slate-900', 'bg-slate-100');
+      });
+    });
+
+    dom.logoDropzone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) {
+        processLogoFile(file);
+      }
+    });
+
+    // Quitar logotipo central
+    dom.btnRemoveLogo.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearLogoPreviewState();
+      if (dom.selectEcc.value === 'H') {
+        dom.selectEcc.value = 'M';
+        state.ecc = 'M';
+      }
+      updateQR();
+      showToast('Logotipo eliminado · Corrección restablecida a Medio (M)', 'info');
+    });
+
+    // Limpiar formulario completo
+    dom.btnResetForm.addEventListener('click', () => {
+      dom.inputUrl.value = '';
+      dom.inputTitle.value = '';
+      dom.inputNotes.value = '';
+      dom.inputColor.value = '#0f172a';
+      dom.selectEcc.value = 'M';
+      state.ecc = 'M';
+      clearLogoPreviewState();
+      dom.cloudAdvisor.classList.add('hidden');
+      updatePresetRings('#0f172a');
+      updateQR();
+      showToast('Formulario restablecido', 'info');
+    });
+
+    // Descargar PNG compuesto
+    dom.btnDownloadPng.addEventListener('click', async () => {
+      if (!isValidHttpUrl(state.url)) {
+        showToast('Ingresa primero una URL válida para descargar', 'error');
+        dom.inputUrl.focus();
+        return;
+      }
+      try {
+        const canvas = await buildExportCanvas();
+        const link = document.createElement('a');
+        link.download = getSanitizedFilename('png');
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Imagen PNG descargada correctamente');
+      } catch (err) {
+        console.error(err);
+        showToast('Error al generar la imagen PNG', 'error');
+      }
+    });
+
+    // Descargar Vector SVG
+    dom.btnDownloadSvg.addEventListener('click', async () => {
+      if (!isValidHttpUrl(state.url)) {
+        showToast('Ingresa primero una URL válida para exportar SVG', 'error');
+        dom.inputUrl.focus();
+        return;
+      }
+      try {
+        await qrCode.download({
+          name: getSanitizedFilename('svg').replace('.svg', ''),
+          extension: 'svg'
+        });
+        showToast('Archivo vectorial SVG descargado');
+      } catch (err) {
+        console.error(err);
+        showToast('Error al generar SVG', 'error');
+      }
+    });
+
+    // Copiar Imagen al Portapapeles
+    dom.btnCopyImage.addEventListener('click', async () => {
+      if (!isValidHttpUrl(state.url)) {
+        showToast('Ingresa primero una URL válida para copiar', 'error');
+        dom.inputUrl.focus();
+        return;
+      }
+      try {
+        const canvas = await buildExportCanvas();
+        canvas.toBlob(async (blob) => {
+          if (!blob) throw new Error('No se pudo crear el blob');
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+          ]);
+          showToast('Imagen QR copiada al portapapeles (lista para pegar)');
+        }, 'image/png');
+      } catch (err) {
+        console.error(err);
+        showToast('Tu navegador bloqueó el copiado directo. Usa "Descargar PNG".', 'error');
+      }
+    });
+
+    // Guardar registro actual en IndexedDB
+    dom.btnSaveHistory.addEventListener('click', async () => {
+      if (!isValidHttpUrl(state.url)) {
+        showToast('Ingresa una URL válida antes de guardar en el historial', 'error');
+        dom.inputUrl.focus();
+        return;
+      }
+
+      const record = {
+        title: state.title || 'Enlace sin título',
+        url: state.url.trim(),
+        notes: state.notes || '',
+        color: state.color,
+        ecc: state.ecc,
+        createdAt: new Date().toISOString()
+      };
+
+      try {
+        await db.qrRecords.add(record);
+        showToast('Guardado en el historial local de tu navegador');
+        renderHistoryList(dom.inputSearchHistory.value);
+      } catch (err) {
+        console.error(err);
+        showToast('No se pudo guardar en IndexedDB', 'error');
+      }
+    });
+
+    // Delegación de eventos en el historial
+    dom.historyListContainer.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+
+      const action = btn.dataset.action;
+
+      if (action === 'delete') {
+        const id = Number(btn.dataset.id);
+        await db.qrRecords.delete(id);
+        showToast('Registro eliminado del historial', 'info');
+        renderHistoryList(dom.inputSearchHistory.value);
+      }
+
+      if (action === 'copy-url') {
+        const url = btn.dataset.url;
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Enlace original copiado al portapapeles');
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast('Enlace original copiado');
+        }
+      }
+
+      if (action === 'load') {
+        const id = Number(btn.dataset.id);
+        const record = await db.qrRecords.get(id);
+        if (record) {
+          dom.inputUrl.value = record.url;
+          dom.inputTitle.value = record.title === 'Enlace sin título' ? '' : record.title;
+          dom.inputNotes.value = record.notes || '';
+          dom.inputColor.value = record.color || '#0f172a';
+          dom.selectEcc.value = record.ecc || 'M';
+          updatePresetRings(dom.inputColor.value);
+          updateQR();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          showToast(`Cargado: "${record.title}"`);
+        }
+      }
+    });
+
+    // Exportar Respaldo JSON
+    dom.btnExportJson.addEventListener('click', async () => {
+      const records = await db.qrRecords.toArray();
+      if (records.length === 0) {
+        showToast('No hay registros en el historial para exportar', 'info');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `respaldo-qr-seguro-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      showToast('Respaldo JSON descargado');
+    });
+
+    // Importar Respaldo JSON
+    dom.inputImportJson.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        try {
+          const imported = JSON.parse(event.target.result);
+          if (!Array.isArray(imported)) throw new Error('Formato inválido');
+
+          const cleanRecords = imported
+            .filter(item => item && isValidHttpUrl(item.url))
+            .map(item => ({
+              title: String(item.title || 'Enlace importado'),
+              url: String(item.url).trim(),
+              notes: String(item.notes || ''),
+              color: String(item.color || '#0f172a'),
+              ecc: ['L', 'M', 'Q', 'H'].includes(item.ecc) ? item.ecc : 'M',
+              createdAt: item.createdAt || new Date().toISOString()
+            }));
+
+          if (cleanRecords.length === 0) {
+            showToast('El archivo JSON no contiene enlaces válidos', 'error');
+            return;
+          }
+
+          await db.qrRecords.bulkAdd(cleanRecords);
+          renderHistoryList(dom.inputSearchHistory.value);
+          showToast(`Se importaron ${cleanRecords.length} registros correctamente`);
+        } catch (err) {
+          console.error(err);
+          showToast('Error al leer el archivo de respaldo JSON', 'error');
+        } finally {
+          dom.inputImportJson.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Buscador en tiempo real del historial
+    dom.inputSearchHistory.addEventListener('input', (e) => {
+      renderHistoryList(e.target.value);
+    });
+
+    // Inicializar estado visual y cargar historial al arrancar
+    window.addEventListener('DOMContentLoaded', () => {
+      updateQR();
+      renderHistoryList();
+    });
+  </script>
+</body>
+</html>

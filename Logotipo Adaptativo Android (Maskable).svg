@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="shieldGradMask" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fondo completo sin bordes redondeados para recortes adaptativos de Android -->
+  <rect x="0" y="0" width="512" height="512" fill="#0f172a" />
+
+  <!-- Contenido escalado dentro de la zona segura (80% central) -->
+  <g transform="translate(51.2, 51.2) scale(0.8)">
+    <!-- Esquina QR Superior Izquierda -->
+    <rect x="96" y="96" width="116" height="116" rx="24" fill="none" stroke="#f8fafc" stroke-width="22" />
+    <rect x="132" y="132" width="44" height="44" rx="10" fill="#f8fafc" />
+
+    <!-- Esquina QR Superior Derecha -->
+    <rect x="300" y="96" width="116" height="116" rx="24" fill="none" stroke="#f8fafc" stroke-width="22" />
+    <rect x="336" y="132" width="44" height="44" rx="10" fill="#f8fafc" />
+
+    <!-- Esquina QR Inferior Izquierda -->
+    <rect x="96" y="300" width="116" height="116" rx="24" fill="none" stroke="#f8fafc" stroke-width="22" />
+    <rect x="132" y="336" width="44" height="44" rx="10" fill="#f8fafc" />
+
+    <!-- Módulos decorativos -->
+    <rect x="244" y="96" width="24" height="24" rx="6" fill="#94a3b8" />
+    <rect x="244" y="144" width="24" height="44" rx="6" fill="#f8fafc" />
+    <rect x="96" y="244" width="44" height="24" rx="6" fill="#f8fafc" />
+    <rect x="164" y="244" width="24" height="24" rx="6" fill="#94a3b8" />
+
+    <!-- Escudo de Privacidad -->
+    <path d="M332 224 L424 258 V332 C424 392 384 434 332 454 C280 434 240 392 240 332 V258 L332 224 Z"
+          fill="url(#shieldGradMask)" stroke="#0f172a" stroke-width="14" stroke-linejoin="round" />
+
+    <!-- Check -->
+    <path d="M298 338 L322 362 L370 310"
+          fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>
